@@ -1418,7 +1418,7 @@ namespace OpenCivOne.Graphics
 							if (steep > 0.005f)
 							{
 								int ri = this.TextureIndex(rockTex, wx, wy);
-								float screeW = steep * 0.42f;
+								float screeW = steep * (this.topDown ? 0.15f : 0.42f);
 								gr = Lerp(gr, rockTex.R[ri], screeW);
 								gg = Lerp(gg, rockTex.G[ri], screeW);
 								gb = Lerp(gb, rockTex.B[ri], screeW);
@@ -1429,8 +1429,11 @@ namespace OpenCivOne.Graphics
 							gg = Lerp(gg, gg * 0.92f, baseShift);
 							gb = Lerp(gb, (gb * 0.88f) + 4f, baseShift);
 
-							float lit = Math.Clamp(slope, 0f, 1.15f);
-							float shd = Math.Clamp(-slope, 0f, 1.15f);
+							// seen from above the hills' own texture carries their mounds: the slope light here stays gentle, or it
+							// breaks them into blotches
+							float calm = this.topDown ? 0.5f : 1f;
+							float lit = Math.Clamp(slope, 0f, 1.15f) * calm;
+							float shd = Math.Clamp(-slope, 0f, 1.15f) * calm;
 							gr = Math.Clamp(gr + (lit * 34f) + (eC * hArea * 12f), 0f, 255f) * (1f - (shd * 0.40f));
 							gg = Math.Clamp(gg + (lit * 28f) + (eC * hArea * 10f), 0f, 255f) * (1f - (shd * 0.36f));
 							gb = Math.Clamp(gb + (lit * 11f) + (eC * hArea * 4f), 0f, 255f) * (1f - (shd * 0.26f));
