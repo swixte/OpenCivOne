@@ -228,6 +228,24 @@ namespace OpenCivOne.UI
 								this.game.MapManagement.F0_2aea_0008_DrawVisibleMap(human, this.game.Var_d4cc_MapViewX, this.game.Var_d75e_MapViewY);
 							}
 						}
+						else if (cmd.StartsWith("sites:"))
+						{
+							// sites:PATH writes every cell as terrain:special:hut:improvements, a line per map row, for the QA tools
+							// to know where each kind of picture is drawn
+							var lines = new List<string>();
+							for (int sy = 0; sy < 50; sy++)
+							{
+								var row = new List<string>();
+								for (int sx = 0; sx < 80; sx++)
+								{
+									TerrainTypeEnum st = this.game.MapManagement.GetTerrainType(sx, sy);
+									row.Add($"{(int)st}:{(this.game.MapManagement.F0_2aea_1836_CellHasSpecialResource(sx, sy) ? 1 : 0)}:" +
+										$"{(this.game.MapManagement.F0_2aea_1894_CellHasMinorTribeHut(sx, sy, st) ? 1 : 0)}:{(int)this.game.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(sx, sy)}");
+								}
+								lines.Add(string.Join(" ", row));
+							}
+							System.IO.File.WriteAllLines(cmd.Substring(6), lines);
+						}
 						else if (cmd.StartsWith("view:"))
 						{
 							// view:X_Y moves the map window so its top left cell is (X, Y), for photographing the whole world
