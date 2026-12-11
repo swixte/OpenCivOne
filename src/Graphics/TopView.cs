@@ -711,6 +711,14 @@ namespace OpenCivOne.Graphics
 				return false;
 			}
 
+			bool NoFields(int gx, int gy)
+			{
+				if (gy < 0 || gy >= MapHeight)
+					return true;
+				int wgx = Wrap(gx), t = scene.Terrain(wgx, gy);
+				return t == Water || t == ForestTerrain || t == JungleTerrain || t == MountainsTerrain || (scene.Improvements(wgx, gy) & CityFlag) != 0;
+			}
+
 			float WarpWeight(float sx, float sy, int cxCell, int cyCell, out bool desertSource)
 			{
 				float best = 0f;
@@ -807,6 +815,18 @@ namespace OpenCivOne.Graphics
 							float sx = gx + ox, sy = gy + oy;
 
 							float fieldMask = WarpWeight(sx, sy, x, y, out bool desertSource);
+
+							// where the neighbouring cell takes no fields (forest, jungle, mountains, water, a town), the fields thin
+							// out before the cell's edge with an irregular border, instead of stopping on the cell's straight line
+							{
+								float wob = 0.07f * MathF.Sin((gx * 23f) + (gy * 7f)) + (0.05f * MathF.Cos((gy * 19f) - (gx * 11f)));
+								float edgeFade = 1f;
+								if (NoFields(x - 1, y)) edgeFade = MathF.Min(edgeFade, Math.Clamp((fx - 0.04f + wob) / 0.22f, 0f, 1f));
+								if (NoFields(x + 1, y)) edgeFade = MathF.Min(edgeFade, Math.Clamp((1f - fx - 0.04f + wob) / 0.22f, 0f, 1f));
+								if (NoFields(x, y - 1)) edgeFade = MathF.Min(edgeFade, Math.Clamp((fy - 0.04f + wob) / 0.22f, 0f, 1f));
+								if (NoFields(x, y + 1)) edgeFade = MathF.Min(edgeFade, Math.Clamp((1f - fy - 0.04f + wob) / 0.22f, 0f, 1f));
+								fieldMask *= edgeFade * edgeFade * (3f - (2f * edgeFade));
+							}
 							if (fieldMask <= 0.02f)
 							{
 								cellBmp.SetPixel(px, py, SKColors.Transparent);
