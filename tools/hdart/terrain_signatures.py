@@ -30,9 +30,10 @@ def save(col, path):
 
 def hills(rng):
     # rolling mounds about a third of a cell across, clearly lit and shaded
-    h = periodic_noise(rng, N, 22) * 0.7 + periodic_noise(rng, N, 11) * 0.5 + periodic_noise(rng, N, 60) * 0.08
-    shade = lit(h, 90)
-    base = np.array([146, 130, 74], np.float32)
+    # broad, soft, grassy mounds (about two to a cell): clearly rolling, never rocky, lower than mountains
+    h = periodic_noise(rng, N, 14) * 0.8 + periodic_noise(rng, N, 7) * 0.4 + periodic_noise(rng, N, 60) * 0.05
+    shade = lit(h, 70)
+    base = np.array([138, 140, 74], np.float32)
     col = base[None, None] * (0.55 + 0.75 * shade)[..., None]
     # greener in the hollows, drier and paler on the crests
     hollow = np.clip(-h * 0.6, 0, 1)[..., None]

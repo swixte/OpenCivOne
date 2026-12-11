@@ -1561,17 +1561,24 @@ namespace OpenCivOne.Graphics
 					// (the light comes from the top left), so a wood stands up out of the land instead of lying on it
 					if (land >= 0.5f && this.topDown && water[i] == 0)
 					{
-						float wood = this.WoodAt(grid, qx, qy);
+						// what stands up out of the land casts a shadow to the lower right, as far as it is tall: mountains far,
+						// woods less, hills a little, so the land reads in height (mountains above hills above the plain)
+						float here = this.TallAt(grid, qx, qy);
+						float shadowW = 0;
 
-						if (wood < 0.98f)
+						for (int step = 1; step <= 4; step++)
 						{
-							float reachS = 7 * k;
-							float behind = Math.Max(this.WoodAt(grid, qx - reachS, qy - reachS), this.WoodAt(grid, qx - (reachS * 0.5f), qy - (reachS * 0.5f)));
-							float shadowW = Math.Max(0, behind - wood) * 0.45f;
-							r[i] *= 1 - shadowW;
-							g[i] *= 1 - (shadowW * 0.9f);
-							b[i] *= 1 - (shadowW * 0.72f);
+							float reachS = step * 4.5f * k;
+							float behind = this.TallAt(grid, qx - reachS, qy - reachS);
+							// a feature of height h throws its shadow out to h * 18 pixels (at 64-pixel cells)
+							float covers = Smooth(reachS + (3 * k), reachS - (3 * k), behind * 18 * k);
+							shadowW = Math.Max(shadowW, Math.Max(0, behind - here) * covers);
 						}
+
+						shadowW *= 0.75f;
+						r[i] *= 1 - shadowW;
+						g[i] *= 1 - (shadowW * 0.9f);
+						b[i] *= 1 - (shadowW * 0.72f);
 					}
 
 					// a road or railroad through mountains, hills or woods is cut into them: a lane of earth and scree along it,
@@ -3563,6 +3570,36 @@ namespace OpenCivOne.Graphics
 			float oy = ((this.Noise(x, y, 24 * k, 3) - 0.5f) * 2 * warpAmount) + ((this.Noise(x, y, 8 * k, 4) - 0.5f) * 0.6f * warpAmount);
 			int t = this.Terrain((int)MathF.Floor((x + ox) / this.cell), (int)MathF.Floor((y + oy) / this.cell));
 			return t == Forest || t == Jungle;
+		}
+
+		/// <summary>
+		/// How tall the land stands at a point, for the shadows it casts: mountains 1, woods 0.45, hills 0.3, open land 0,
+		/// softened at the cells' borders
+		/// </summary>
+		private float TallAt(TerrainGrid grid, float x, float y)
+		{
+			float k = this.cell / 64f, radius = 6 * k;
+			int ci = (int)MathF.Floor(x / this.cell), cj = (int)MathF.Floor(y / this.cell);
+			float sum = 0;
+
+			for (int dj = -1; dj <= 1; dj++)
+			{
+				float wy = this.Weight(y, cj + dj, radius);
+
+				if (wy <= 0)
+					continue;
+
+				for (int di = -1; di <= 1; di++)
+				{
+					int t = grid.At(ci + di, cj + dj);
+					float h = t == Mountains ? 1f : (t == Forest || t == Jungle) ? 0.45f : t == Hills ? 0.3f : 0f;
+
+					if (h > 0)
+						sum += wy * this.Weight(x, ci + di, radius) * h;
+				}
+			}
+
+			return sum;
 		}
 
 		private float WoodAt(TerrainGrid grid, float x, float y)
