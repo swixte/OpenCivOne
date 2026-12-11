@@ -69,6 +69,29 @@ def gold_on(texture_path, rng):
     return img, soft_mask(rng, 0.35)
 
 
+def coal_on(texture_path, rng):
+    """Coal seen from above on a crop of the theme's own hills texture: dark seams outcropping across the slopes, a few
+    black heaps, so it reads as part of the hills it lies in."""
+    tex = Image.open(texture_path).convert('RGB')
+    x0, y0 = rng.integers(0, tex.width - W), rng.integers(0, tex.height - H)
+    base = np.asarray(tex.crop((x0, y0, x0 + W, y0 + H)), np.float32)
+    seam = periodic_noise(rng, 256, 8)[:H, :W]
+    band = np.clip((0.35 - np.abs(seam)) / 0.3, 0, 1) ** 1.3
+    black = np.array([34, 32, 30], np.float32)
+    col = base * (1 - 0.85 * band[..., None]) + black * 0.85 * band[..., None]
+    img = Image.fromarray(col.clip(0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    for _ in range(10):
+        a, r = rng.uniform(0, 2 * np.pi), rng.uniform(0, 0.3) * W
+        x, y = W / 2 + np.cos(a) * r, H / 2 + np.sin(a) * r * 0.85
+        n = rng.uniform(4, 7)
+        d.ellipse([x - n + 2, y - n + 2, x + n + 2, y + n + 2], fill=(60, 52, 40))
+        d.ellipse([x - n, y - n, x + n, y + n], fill=(30, 28, 26))
+        d.ellipse([x - n * 0.6, y - n * 0.6, x - n * 0.1, y - n * 0.1], fill=(92, 90, 88))
+    # a wide soft edge, so the patch melts into the hills round it
+    return img, soft_mask(rng, 0.55)
+
+
 def gold(rng):
     h = ridged(rng, 3)[:H, :W]
     shade = light(h, 140)
@@ -154,7 +177,9 @@ def main():
     for k in range(2):
         g = gold_on(mountains, np.random.default_rng(seed * 10 + k)) if os.path.exists(mountains) else gold(np.random.default_rng(seed * 10 + k))
         save(*g, os.path.join(folder, 'mountains_gold', f'{k}.png'))
-        save(*coal(np.random.default_rng(seed * 20 + k)), os.path.join(folder, 'hills_coal', f'{k}.png'))
+        hills = os.path.join(folder, 'ground', 'hills.png')
+        c = coal_on(hills, np.random.default_rng(seed * 20 + k)) if os.path.exists(hills) else coal(np.random.default_rng(seed * 20 + k))
+        save(*c, os.path.join(folder, 'hills_coal', f'{k}.png'))
     save(*gems(np.random.default_rng(seed * 30)), os.path.join(folder, 'jungle_gems', '0.png'))
     print('resource patches written to', folder)
 

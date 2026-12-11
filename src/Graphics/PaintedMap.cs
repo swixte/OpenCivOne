@@ -1595,20 +1595,39 @@ namespace OpenCivOne.Graphics
 							float half = (here == Mountains ? 10f : 8.5f) * k * (0.8f + (0.4f * this.Noise(wx, wy, 9 * k, 77)));
 							float rd = this.RoadDistance(wx, wy, rci, rcj);
 
-							if (rd < half * 1.8f)
+							// at a road's dead end the cut fades out rather than ending in a round pit
+							float cutStrength = 1;
+							for (int ej = -1; ej <= 1; ej++)
+							{
+								for (int ei = -1; ei <= 1; ei++)
+								{
+									int ex = rci + ei, ey = rcj + ej;
+									if ((this.Feature(ex, ey) & RoadCorridor) == 0 || (this.Feature(ex, ey) & City) != 0)
+										continue;
+									int links = 0;
+									for (int nj = -1; nj <= 1; nj++)
+										for (int ni = -1; ni <= 1; ni++)
+											if ((ni != 0 || nj != 0) && (this.Feature(ex + ni, ey + nj) & (RoadCorridor | City)) != 0)
+												links++;
+									if (links <= 1)
+										cutStrength = Math.Min(cutStrength, Smooth(0.05f * this.cell, 0.6f * this.cell, Distance(wx, wy, (ex + 0.5f) * this.cell, (ey + 0.5f) * this.cell)));
+								}
+							}
+
+							if (rd < half * 1.8f && cutStrength > 0.01f)
 							{
 								// the lane's floor: packed earth and scree in rock, grass and earth under the trees
 								float floor = Smooth(half, half * 0.6f, rd);
 								float fr = woods ? 112 : 128, fg = woods ? 116 : 114, fb = woods ? 64 : 86;
 								float grain = 0.9f + (0.2f * this.Noise(wx, wy, 2.5f * k, 78));
 								// the terrain's own texture still shows through the floor, so the lane is part of the land
-								r[i] += ((fr * grain) - r[i]) * floor * 0.5f;
-								g[i] += ((fg * grain) - g[i]) * floor * 0.5f;
-								b[i] += ((fb * grain) - b[i]) * floor * 0.5f;
+								r[i] += ((fr * grain) - r[i]) * floor * 0.5f * cutStrength;
+								g[i] += ((fg * grain) - g[i]) * floor * 0.5f * cutStrength;
+								b[i] += ((fb * grain) - b[i]) * floor * 0.5f * cutStrength;
 
 								// the walls of the cut, or the canopy's edge: a band of shadow just outside the floor
 								float wall = Smooth(half * 0.75f, half * 1.05f, rd) * Smooth(half * 1.8f, half * 1.15f, rd);
-								float dark = wall * (woods ? 0.5f : 0.45f);
+								float dark = wall * (woods ? 0.5f : 0.45f) * cutStrength;
 								r[i] *= 1 - dark;
 								g[i] *= 1 - (dark * 0.9f);
 								b[i] *= 1 - (dark * 0.75f);
@@ -1909,7 +1928,8 @@ namespace OpenCivOne.Graphics
 								// snow on the highest crests
 								float height = this.HeightAt(grid, wx, wy, k);
 								float high = Smooth(0.45f, 0.95f, height);
-								strength *= 1 + (1.3f * high);
+								// a strong boost here turns a lone mountain cell into a lit dome with a hard rim
+								strength *= 1 + (0.35f * high);
 								float snow = Smooth(1.42f, 1.6f, height + ((this.Noise(wx, wy, 9 * k, 36) - 0.5f) * 0.12f)) * 0.85f;
 
 								if (snow > 0)
