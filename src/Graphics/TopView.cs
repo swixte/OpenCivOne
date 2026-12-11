@@ -84,6 +84,12 @@ namespace OpenCivOne.Graphics
 		private readonly SKTypeface face;
 		private readonly SKTypeface badgeFace;
 
+		/// <summary>
+		/// Units stand on a soft shadow and a thin ring in their owner's colour instead of a solid coloured token (a painted
+		/// top-down theme)
+		/// </summary>
+		public static bool SoftBases = true;
+
 		// QA renders (OPENCIVONE_NO_LABELS set) leave out town names and size badges, so a town is judged by its picture
 		private static readonly bool NoLabels = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENCIVONE_NO_LABELS"));
 		// huts and special resources (by terrain id, ResourceNames), painted into the view in place of the classic sprites
@@ -2440,6 +2446,17 @@ namespace OpenCivOne.Graphics
 				stroke.Color = SKColors.White;
 				stroke.StrokeWidth = 1.5f * u;
 				canvas.DrawOval(new SKRect(cx - rx - (2.5f * u), cy - ry - (2.5f * u), cx + rx + (2.5f * u), cy + ry + side + (2.5f * u)), stroke);
+			}
+
+			if (SoftBases)
+			{
+				// painted from above, a unit stands on the land itself: its shadow, and a thin ring in its owner's colour on
+				// the ground round its feet so whose it is stays clear
+				using SKPaint ground = new SKPaint { IsAntialias = true, Color = new SKColor(16, 14, 10, 90), MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 2.5f * u) };
+				canvas.DrawOval(new SKRect(cx - (rx * 0.85f), cy - (ry * 0.7f), cx + (rx * 0.95f), cy + (ry * 0.9f)), ground);
+				using SKPaint owner = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f * u, Color = col.WithAlpha(215), MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 0.4f * u) };
+				canvas.DrawOval(new SKRect(cx - rx, cy - ry, cx + rx, cy + ry), owner);
+				return;
 			}
 
 			fill.Color = dark;
