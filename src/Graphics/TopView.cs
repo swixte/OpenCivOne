@@ -232,8 +232,8 @@ namespace OpenCivOne.Graphics
 						string res = ResourceNames[i];
 						using SKBitmap toned = !own && res == "fish" ? Graded(toned0, 0.25f, 1.12f, 0.98f, 0.8f) :
 							!own && res is "coal" or "peat" ? Graded(toned0, 0.38f, 1.14f, 1.0f, 0.82f) : toned0.Copy();
-						using SKBitmap sized = Resize(toned, c * (res == "fish" ? (own ? 0.42f : 0.36f) : 0.46f) / Math.Max(toned.Width, toned.Height));
-						view.resources[i] = (own && res == "fish") ? CrispTown(sized, 0.25f) : sized.Copy();
+						using SKBitmap sized = Resize(toned, c * (res == "fish" ? (own ? 0.72f : 0.36f) : 0.46f) / Math.Max(toned.Width, toned.Height));
+						view.resources[i] = sized.Copy();
 					}
 				}
 			}
@@ -613,6 +613,28 @@ namespace OpenCivOne.Graphics
 		/// </summary>
 		private static void PaintShield(SKCanvas canvas, float x, float y, int c)
 		{
+			// seen from above, the bonus of a grassland is its hay: three round stacks in a small mown patch
+			{
+				float uu = c / 64f;
+				using SKPaint mown = new SKPaint { IsAntialias = true, Color = new SKColor(170, 162, 84, 110), MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 2.5f * uu) };
+				canvas.DrawOval(new SKRect(x - (9 * uu), y - (7 * uu), x + (9 * uu), y + (7 * uu)), mown);
+				(float dx, float dy)[] stacks = { (-4.2f, -1.8f), (3.6f, -2.6f), (0.2f, 3.4f) };
+				using SKPaint sh = new SKPaint { IsAntialias = true, Color = new SKColor(20, 24, 10, 150), MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 0.9f * uu) };
+				using SKPaint hay = new SKPaint { IsAntialias = true, Color = new SKColor(196, 158, 70, 250) };
+				using SKPaint hayDark = new SKPaint { IsAntialias = true, Color = new SKColor(142, 106, 44, 250) };
+				using SKPaint hayLit = new SKPaint { IsAntialias = true, Color = new SKColor(240, 214, 128, 240), MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 0.4f * uu) };
+				foreach ((float dx, float dy) in stacks)
+				{
+					float sx = x + (dx * uu), sy = y + (dy * uu), r = 3.1f * uu;
+					canvas.DrawCircle(sx + (1.3f * uu), sy + (1.5f * uu), r, sh);
+					canvas.DrawCircle(sx, sy, r, hayDark);
+					canvas.DrawCircle(sx - (0.4f * uu), sy - (0.4f * uu), r * 0.82f, hay);
+					canvas.DrawCircle(sx - (1.0f * uu), sy - (1.0f * uu), r * 0.38f, hayLit);
+				}
+
+				return;
+			}
+#pragma warning disable CS0162
 			float u = c / 64f, w = 10.2f * u, h = 11.4f * u;
 
 			SKPath Outline(float dx, float dy, float k)
@@ -637,6 +659,7 @@ namespace OpenCivOne.Graphics
 			canvas.DrawPath(rim, rimPaint);
 			canvas.DrawPath(body, bodyPaint);
 			canvas.DrawPath(lit, litPaint);
+#pragma warning restore CS0162
 		}
 
 		private static float Hash01(int x, int y, int seed)
@@ -789,15 +812,28 @@ namespace OpenCivOne.Graphics
 
 							bool isDesert = terrain == DesertTerrain || desertSource;
 
-							// Staggered brick-bond crop plots in warped coordinates (~2.15 plots across a cell)
-							const float Freq = 2.15f;
-							float pyScaled = sy * Freq;
-							int pv = (int)MathF.Floor(pyScaled);
-							float pxScaled = (sx * Freq) + ((pv & 1) != 0 ? 0.38f : 0f);
-							int pu = (int)MathF.Floor(pxScaled);
+							// irregular fields: each the ground nearest one of a scatter of points (about 2.4 across a cell),
+							// with hedgerows where two fields meet, as round the painted map's towns
+							const float Freq = 2.4f;
+							float vx = sx * Freq, vy = sy * Freq;
+							int gi0 = (int)MathF.Floor(vx), gj0 = (int)MathF.Floor(vy);
+							float f1 = float.MaxValue, f2 = float.MaxValue;
+							int pu = 0, pv = 0;
+							for (int nj = -1; nj <= 1; nj++)
+							{
+								for (int ni = -1; ni <= 1; ni++)
+								{
+									int ci2 = gi0 + ni, cj2 = gj0 + nj, wci = ((ci2 % 192) + 192) % 192;
+									float seedX = ci2 + 0.12f + (0.76f * Hash01(wci, cj2, 61)), seedY = cj2 + 0.12f + (0.76f * Hash01(wci, cj2, 62));
+									float dd = ((vx - seedX) * (vx - seedX)) + ((vy - seedY) * (vy - seedY));
+									if (dd < f1) { f2 = f1; f1 = dd; pu = ci2; pv = cj2; }
+									else if (dd < f2) { f2 = dd; }
+								}
+							}
 
-							float fu = pxScaled - pu, fv = pyScaled - pv;
-							float distBorder = MathF.Min(MathF.Min(fu, 1f - fu), MathF.Min(fv, 1f - fv));
+							float distBorder = (MathF.Sqrt(f2) - MathF.Sqrt(f1)) * 0.5f;
+							float angle = Hash01(((pu % 192) + 192) % 192, pv, 63) * MathF.PI;
+							float fu = (vx * MathF.Cos(angle)) + (vy * MathF.Sin(angle)), fv = fu;
 
 							int wpu = ((pu % 172) + 172) % 172;
 							float pick = Hash01(wpu, pv, 51);
@@ -820,11 +856,9 @@ namespace OpenCivOne.Graphics
 							}
 
 							// Brushed directional crop furrows inside each plot
-							bool horiz = Hash01(wpu, pv, 53) < 0.5f;
-							float fCoord = horiz ? fv : fu;
-							float wave = MathF.Sin((fCoord * 28f) + (terrain == HillsTerrain ? MathF.Sin(fu * MathF.PI) * 3.5f : 0f));
-							rCol += wave * (isDesert ? 13f : 16f);
-							gCol += wave * (isDesert ? 11f : 14f);
+							float wave = MathF.Sin(fu * 24f);
+							rCol += wave * (isDesert ? 9f : 10f);
+							gCol += wave * (isDesert ? 8f : 9f);
 							bCol += wave * 6f;
 
 							// Soft hedgerow & earthen lane along plot dividers
