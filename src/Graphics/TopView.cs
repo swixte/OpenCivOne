@@ -83,6 +83,9 @@ namespace OpenCivOne.Graphics
 		private readonly SKBitmap?[,] ports = new SKBitmap?[4, 8];
 		private readonly SKTypeface face;
 		private readonly SKTypeface badgeFace;
+
+		// QA renders (OPENCIVONE_NO_LABELS set) leave out town names and size badges, so a town is judged by its picture
+		private static readonly bool NoLabels = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENCIVONE_NO_LABELS"));
 		// huts and special resources (by terrain id, ResourceNames), painted into the view in place of the classic sprites
 		private SKBitmap? hut;
 		private readonly SKBitmap?[] resources = new SKBitmap?[ResourceNames.Length];
@@ -212,7 +215,7 @@ namespace OpenCivOne.Graphics
 			{
 				using SKBitmap toned = hutOwn ? hutRaw : Toned(hutRaw);
 				using SKBitmap sized = Resize(toned, c * (hutOwn ? 0.52f : 0.44f) / Math.Max(toned.Width, toned.Height));
-				view.hut = CrispTown(sized, 0.34f);
+				view.hut = Settle(sized);
 
 				if (!hutOwn)
 					hutRaw.Dispose();
@@ -233,7 +236,7 @@ namespace OpenCivOne.Graphics
 						using SKBitmap toned = !own && res == "fish" ? Graded(toned0, 0.25f, 1.12f, 0.98f, 0.8f) :
 							!own && res is "coal" or "peat" ? Graded(toned0, 0.38f, 1.14f, 1.0f, 0.82f) : toned0.Copy();
 						using SKBitmap sized = Resize(toned, c * (res == "fish" ? (own ? 0.72f : 0.36f) : 0.46f) / Math.Max(toned.Width, toned.Height));
-						view.resources[i] = sized.Copy();
+						view.resources[i] = Settle(sized);
 					}
 				}
 			}
@@ -301,7 +304,7 @@ namespace OpenCivOne.Graphics
 					using SKBitmap soft = SoftTown(raw, w == 1 && step > 0);
 					float f = c * StepSize[step] / Math.Max(soft.Width, soft.Height);
 					using SKBitmap sized = Resize(soft, f);
-					view.towns[step, w] = CrispTown(sized);
+					view.towns[step, w] = Settle(sized, 0.5f, -0.1f);
 				}
 			}
 
@@ -329,7 +332,7 @@ namespace OpenCivOne.Graphics
 							using SKBitmap soft = SoftTown(raw, w == 1 && step > 0);
 							float f = c * StepSize[step] / Math.Max(soft.Width, soft.Height);
 							using SKBitmap sized = Resize(soft, f);
-							view.townVariants[$"{folder}/t{step}_{suffix}"] = CrispTown(sized);
+							view.townVariants[$"{folder}/t{step}_{suffix}"] = Settle(sized, 0.5f, -0.1f);
 						}
 					}
 				}
@@ -2184,7 +2187,7 @@ namespace OpenCivOne.Graphics
 				}
 
 				// on a small map (the city screen) the size is in the title, and its worked-cell marks would cover a badge
-				if (!names)
+				if (!names || NoLabels)
 					continue;
 
 				float s = 15 * u;
@@ -2572,6 +2575,33 @@ namespace OpenCivOne.Graphics
 			current.Dispose();
 
 			return sized;
+		}
+
+		/// <summary>
+		/// Settles a picture into the painted land (a top-down painted theme): softened to the land's level of detail, its
+		/// colour pulled a little towards the land's quieter palette, its edge feathered so it has no hard rim
+		/// </summary>
+		private static SKBitmap Settle(SKBitmap b, float soften = 0.6f, float quiet = 0.12f)
+		{
+			var info = new SKImageInfo(b.Width, b.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+			SKBitmap result = new SKBitmap(info);
+			using SKCanvas canvas = new SKCanvas(result);
+			canvas.Clear(SKColors.Transparent);
+			float k = 1 - quiet, l = quiet;
+			// saturation pulled towards grey (Rec. 601 luma weights)
+			float[] m =
+			{
+				(0.299f * l) + k, 0.587f * l, 0.114f * l, 0, 0,
+				0.299f * l, (0.587f * l) + k, 0.114f * l, 0, 0,
+				0.299f * l, 0.587f * l, (0.114f * l) + k, 0, 0,
+				0, 0, 0, 1, 0,
+			};
+			using SKColorFilter grade = SKColorFilter.CreateColorMatrix(m);
+			using SKPaint sharp = new SKPaint { ColorFilter = grade };
+			using SKPaint soft = new SKPaint { ColorFilter = grade, ImageFilter = SKImageFilter.CreateBlur(soften, soften), Color = new SKColor(255, 255, 255, 160) };
+			canvas.DrawBitmap(b, 0, 0, sharp);
+			canvas.DrawBitmap(b, 0, 0, soft);
+			return result;
 		}
 
 		/// <summary>

@@ -63,7 +63,7 @@ def render(out):
             s += [f'view:{x}_{y}', 'w:2800', f'shot:{out}/v_{x}_{y}.png']
             shots.append((x, y))
     s.append('quit')
-    env = dict(os.environ, DOTNET_ROOT=dotnet, PATH=f'{dotnet}:{os.environ["PATH"]}', OPENCIVONE_SEED='1234',
+    env = dict(os.environ, DOTNET_ROOT=dotnet, PATH=f'{dotnet}:{os.environ["PATH"]}', OPENCIVONE_SEED='1234', OPENCIVONE_NO_LABELS='1',
                LIVE_SCRIPT=','.join(s))
     log = open(f'{out}/game.log', 'w')
     subprocess.run(['timeout', '600', 'dotnet', 'OpenCivOne.dll'], cwd=game, env=env, stdout=log, stderr=log)
